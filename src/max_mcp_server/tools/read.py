@@ -28,6 +28,7 @@ from max_mcp_server.security.untrusted import UNTRUSTED_NOTICE
 from max_mcp_server.serialization import make_ref, parse_ref
 from max_mcp_server.tools.common import (
     ToolDeps,
+    normalize_phone,
     parse_range,
     parse_when,
     tool_guard,
@@ -686,6 +687,35 @@ class ReadTools:
             "next_cursor": encode_cursor("contacts", {"o": offset + limit}) if more else None,
         }
 
+    async def max_find_by_phone(
+        self,
+        phone: Annotated[
+            str,
+            Field(
+                min_length=10,
+                max_length=30,
+                description="один номер с кодом страны: +7 900 000-00-00",
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """Находит человека в MAX по номеру телефона, даже если чата с ним ещё нет. Ничего ему не
+        пишет. dialog_id — id личного чата: подходит для max_read_messages и max_send_message
+        (чат появится после первого сообщения). Только по прямой просьбе владельца, по одному
+        номеру, без перебора."""
+        number = normalize_phone(phone)
+        user = await self.d.adapter.find_by_phone(number)
+        if user is None:
+            return {"found": False}
+        me = await self.d.adapter.me()
+        dialog_id = me.id ^ user.id  # так MAX строит id личного чата (PyMax get_chat_id)
+        s = await self.d.serializer()
+        return {
+            "found": True,
+            "user": s.user(user),
+            "dialog_id": dialog_id,
+            "writable": self.d.policy.can_write(dialog_id),
+        }
+
     async def max_resolve_link(
         self,
         link: Annotated[
@@ -846,6 +876,7 @@ UNTRUSTED_OUTPUT: frozenset[str] = frozenset(
         "max_list_members",
         "max_get_users",
         "max_list_contacts",
+        "max_find_by_phone",
         "max_resolve_link",
         "max_get_attachment_info",
         "max_wait_updates",
@@ -868,6 +899,7 @@ READ_TOOL_NAMES: tuple[str, ...] = (
     "max_list_members",
     "max_get_users",
     "max_list_contacts",
+    "max_find_by_phone",
     "max_resolve_link",
     "max_get_attachment_info",
     "max_download_media",
@@ -891,6 +923,7 @@ _TITLES = {
     "max_list_members": "MAX: участники чата",
     "max_get_users": "MAX: пользователи по id",
     "max_list_contacts": "MAX: контакты",
+    "max_find_by_phone": "MAX: найти человека по номеру",
     "max_resolve_link": "MAX: что по ссылке",
     "max_get_attachment_info": "MAX: информация о вложении",
     "max_download_media": "MAX: скачать вложение",

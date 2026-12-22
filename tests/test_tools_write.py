@@ -65,7 +65,7 @@ async def test_write_tools_present_with_annotations(make_client):
     async with make_client(RW) as c:
         tools = {t.name: t for t in (await c.list_tools()).tools}
     assert set(tools) == set(READ_TOOL_NAMES) | set(WRITE_TOOL_NAMES)
-    assert len(tools) == 37
+    assert len(tools) == 38
     for name in WRITE_TOOL_NAMES:
         ann = tools[name].annotations
         assert ann is not None and ann.read_only_hint is False and ann.open_world_hint is True
@@ -86,7 +86,7 @@ def test_cli_counts_with_write(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("MAX_STATE_DIR", str(tmp_path / "s"))
     assert main(["tools", "--no-read-only"]) == 0
     out = capsys.readouterr().out
-    assert "Инструментов: 37 (чтение и запись)" in out and " W  max_send_message" in out
+    assert "Инструментов: 38 (чтение и запись)" in out and " W  max_send_message" in out
 
 
 @pytest.mark.parametrize("name", sorted(ARGS_OUTSIDE))

@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable
 from typing import Any
 
+from pymax.exceptions import ApiError
 from pymax.types import Chat, Message, Profile, User
 
 ME_JSON = {"id": 1, "names": [{"name": "Тест Владелец", "type": "ONEME"}], "phone": 70000000000}
@@ -92,6 +93,14 @@ class FakePymaxClient:
     async def get_users(self, ids: list[int]) -> list[User]:
         self.calls.append(("get_users", ids))
         return [u for u in self.contacts if u.id in ids]
+
+    async def search_by_phone(self, phone: str) -> User:
+        self.calls.append(("search_by_phone", phone))
+        if phone != "+70000000002":
+            raise ApiError(opcode=46, error="contact.not.found")
+        return User.model_validate(
+            {"id": 2, "names": [{"firstName": "Алиса", "lastName": "Т"}], "phone": 70000000002}
+        )
 
     async def read_message(self, message_id: int, chat_id: int) -> Any:
         raise AssertionError("read_message must not be called by read paths")

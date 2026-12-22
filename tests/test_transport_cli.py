@@ -75,9 +75,9 @@ def test_cli_tools(capsys, monkeypatch, tmp_path):
     monkeypatch.setenv("MAX_STATE_DIR", str(tmp_path / "s"))
     assert main(["tools", "--json"]) == 0
     tools = json.loads(capsys.readouterr().out)
-    assert len(tools) == 20 and all(t["read_only"] for t in tools)
+    assert len(tools) == 21 and all(t["read_only"] for t in tools)
     assert main(["tools"]) == 0
-    assert "Инструментов: 20 (только чтение)" in capsys.readouterr().out
+    assert "Инструментов: 21 (только чтение)" in capsys.readouterr().out
 
 
 def test_cli_status_logout_doctor(capsys, monkeypatch, tmp_path):

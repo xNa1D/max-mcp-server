@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from max_mcp_server.security.policy import Policy
+from max_mcp_server.tools.common import normalize_phone
 from max_mcp_server.tools.read import READ_TOOL_NAMES
 from tests.fakes.fake_adapter import (
     ALICE,
@@ -64,7 +65,7 @@ async def test_list_tools_read_only(make_client):
         tools = (await c.list_tools()).tools
     names = {t.name for t in tools}
     assert names == set(READ_TOOL_NAMES)
-    assert len(names) == 20
+    assert len(names) == 21
     for t in tools:
         assert t.annotations is not None and t.annotations.read_only_hint is True
         assert t.annotations.destructive_hint is False
@@ -386,6 +387,35 @@ async def test_members_users_contacts(make_client):
     assert "phone" not in json.dumps(u)
     assert [x["id"] for x in ct["contacts"]] == [2003]
     assert all_ct["total"] == 4 and all_ct["next_cursor"]
+
+
+async def test_find_by_phone(make_client, fake):
+    async with make_client() as c:
+        hit = payload(await c.call_tool("max_find_by_phone", {"phone": "8 (000) 000-00-03"}))
+        miss = payload(await c.call_tool("max_find_by_phone", {"phone": "+70000000009"}))
+        bad = error_text(
+            await c.call_tool("max_find_by_phone", {"phone": "+70000000003, +70000000004"})
+        )
+    assert hit["found"] is True and hit["user"]["id"] == 2003
+    assert hit["dialog_id"] == 1 ^ 2003 and hit["writable"] is False
+    assert "phone" not in json.dumps(hit) and "0000003" not in json.dumps(hit)
+    assert miss == {"found": False}
+    assert "[invalid_argument]" in bad and "0000003" not in bad
+    assert fake.phones == ["+70000000003", "+70000000009"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("+7 000 000-00-01", "+70000000001"),
+        ("80000000001", "+70000000001"),
+        ("9000000001", "+79000000001"),
+        ("998000000001", "+998000000001"),
+        ("+8000000000", "+8000000000"),
+    ],
+)
+def test_normalize_phone(raw, expected):
+    assert normalize_phone(raw) == expected
 
 
 async def test_search_chats_and_resolve_link(make_client):

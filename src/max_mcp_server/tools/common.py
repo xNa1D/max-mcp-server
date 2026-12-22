@@ -243,6 +243,22 @@ def parse_range(
     return lo, hi
 
 
+def normalize_phone(value: str) -> str:
+    """Номер → ``+<цифры>``. Российские 8XXXXXXXXXX и 9XXXXXXXXX приводятся к +7."""
+    raw = re.sub(r"[\s().\-\u2010-\u2015]", "", value)
+    m = re.fullmatch(r"(\+?)([0-9]{10,15})", raw)
+    if m is None:
+        # сам номер в текст ошибки не попадает
+        raise InvalidArgument("phone: нужен один номер с кодом страны, например +7 900 000-00-00")
+    plus, digits = m.groups()
+    if not plus:
+        if len(digits) == 11 and digits[0] == "8":
+            digits = "7" + digits[1:]
+        elif len(digits) == 10 and digits[0] == "9":
+            digits = "7" + digits
+    return f"+{digits}"
+
+
 def clamp(value: int, lo: int, hi: int, name: str) -> int:
     if value < lo or value > hi:
         raise InvalidArgument(f"{name} должен быть в диапазоне {lo}…{hi}")

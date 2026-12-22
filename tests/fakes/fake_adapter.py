@@ -183,6 +183,7 @@ def _group_messages() -> list[MessageDTO]:
 class FakeMaxAdapter:
     def __init__(self) -> None:
         self.calls: Counter[str] = Counter()
+        self.phones: list[str] = []
         self.write_log: list[tuple[Any, ...]] = []
         self._next_id = 900_000
         self._state: AdapterState = "ready"
@@ -406,6 +407,11 @@ class FakeMaxAdapter:
     async def contacts(self) -> list[UserDTO]:
         self.calls["contacts"] += 1
         return [ALICE, BOB, CAROL, BOT]
+
+    async def find_by_phone(self, phone: str) -> UserDTO | None:
+        self.calls["find_by_phone"] += 1
+        self.phones.append(phone)
+        return CAROL if phone == "+70000000003" else None
 
     async def resolve_link(self, link: str) -> LinkTarget:
         self.calls["resolve_link"] += 1

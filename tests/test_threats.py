@@ -191,4 +191,4 @@ def test_t12_binary_data():
 
 
 def test_all_tool_names_unique():
-    assert len(set(READ_TOOL_NAMES) | set(WRITE_TOOL_NAMES)) == 37
+    assert len(set(READ_TOOL_NAMES) | set(WRITE_TOOL_NAMES)) == 38

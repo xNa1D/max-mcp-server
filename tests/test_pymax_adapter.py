@@ -149,6 +149,9 @@ async def test_lifecycle_with_fake_pymax(settings, monkeypatch):
         chats, nxt = await adapter.list_chats(before_ms=None, limit=50)
         assert [c.id for c in chats] == [-9, 10] and nxt == 5
         assert chats[1].title == "Алиса Т" and chats[1].peer_user_id == 2 and chats[1].unread == 2
+        found = await adapter.find_by_phone("+70000000002")
+        assert found.id == 2 and found.name == "Алиса Т" and found.phone is None
+        assert await adapter.find_by_phone("+70000000009") is None
         # события из обработчиков PyMax попадают в буфер
         for h in fake.handlers["on_message"]:
             await h(make_message(99), fake)

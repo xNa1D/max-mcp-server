@@ -52,7 +52,7 @@ Requires [uv](https://docs.astral.sh/uv/) and Python 3.11+.
 
 ## Features
 
-- 20 read tools: chats, folders, history by date range (unlimited depth, cursors), context around a
+- 21 read tools: chats, folders, history by date range (unlimited depth, cursors), context around a
   message, chat activity histogram, message search, unread summary, channel post comments, members,
   contacts, reactions, media download, waiting for new events.
 - 17 write tools (off by default): send messages and files, forward, edit, delete, react, polls, pin,
@@ -206,6 +206,7 @@ single-user machines and debugging only.
 | `max_list_members` | group/channel members (no phone numbers) |
 | `max_get_users` | users by id (no phone numbers) |
 | `max_list_contacts` | account contacts filtered by name |
+| `max_find_by_phone` | find a person by phone number even without a chat; returns `dialog_id` for the first message |
 | `max_resolve_link` | what chat/channel/user a link points to — without joining |
 | `max_get_attachment_info` | attachment details: name, size, duration, voice transcript |
 | `max_download_media` | download a photo/file/voice/video into `MAX_DOWNLOAD_DIR` or return an image inline |

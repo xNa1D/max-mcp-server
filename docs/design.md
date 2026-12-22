@@ -544,6 +544,7 @@ class MaxAdapter(Protocol):
 | 18 | `max_download_media` | `ref:str`, `inline:bool=false` | `{path, size, mime, sha256}` или ImageContent | фото: `base_url`; голос: `AudioAttachment.url`; файл: `get_file_by_id` (`FILE_DOWNLOAD` 88); видео: `get_video_by_id` (`VIDEO_PLAY` 83) | allowlist хостов, ≤ 50 МБ, только в `MAX_DOWNLOAD_DIR` |
 | 19 | `max_wait_updates` | `cursor:str?`, `timeout_s:int=30`, `types:list[str]=["message","edit","delete"]`, `chat_id:int?`, `limit:int=50` | события после курсора + новый курсор; при пустом — ждёт до `timeout_s` | `EventBuffer` ← `on_message/on_message_edit/on_message_delete/on_message_read/on_reaction_update/on_chat_update` | timeout ≤ 120 с; буфер 1000 событий; события из чатов вне read-allowlist отбрасываются на входе |
 | 20 | `max_get_reactions` | `chat_id:int`, `message_ids:list[int]` | реакции по сообщениям | `get_reactions` (`MSG_GET_REACTIONS` 180) | ≤ 100 |
+| 21 | `max_find_by_phone` | `phone:str` (один номер) | человек (без телефона), `dialog_id`, `writable` | `search_by_phone` (`CONTACT_INFO_BY_PHONE` 46) | один номер за вызов |
 
 `max_transcribe_voice` (тред 2): **отложен**. В PyMax 2.5.0 есть только номер опкода
 `TRANSCRIBE_MEDIA`(202), метода и модели payload нет; угадывать формат на чужом аккаунте нельзя.
@@ -817,7 +818,7 @@ max-mcp doctor                # проверка окружения без се�
 
 ## 13. Итоги треда 3 (запись и безопасность)
 
-- **Инструменты:** 20 чтения + 17 записи = 37 при `MAX_READ_ONLY=false`; по умолчанию — 20 (запись не
+- **Инструменты:** 21 чтения + 17 записи = 38 при `MAX_READ_ONLY=false`; по умолчанию — 21 (запись не
   регистрируется вовсе). `max-mcp tools --no-read-only` показывает полный список.
 - **Политика** (`security/policy.py`): пустой `MAX_WRITE_CHATS` = запись запрещена везде, даже при
   `MAX_READ_ONLY=false`; `*` — явно все; deny сильнее всего; запись требует, чтобы чат был и читаемым;

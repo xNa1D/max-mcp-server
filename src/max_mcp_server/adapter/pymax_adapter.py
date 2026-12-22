@@ -968,6 +968,14 @@ class PyMaxAdapter:
             client = await self._client_ready()
         return [map_user(u) for u in (client.contacts or []) if u is not None]
 
+    async def find_by_phone(self, phone: str) -> UserDTO | None:
+        try:
+            user = await self._call(lambda c: c.search_by_phone(phone))
+        except NotFound:
+            return None
+        self._names[user.id] = _user_name(user)
+        return map_user(user)
+
     async def resolve_link(self, link: str) -> LinkTarget:
         if "join/" in link:
             chat = await self._call(lambda c: c.resolve_group_by_link(link))

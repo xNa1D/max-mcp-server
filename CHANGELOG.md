@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `max_find_by_phone`: find a person by phone number without an existing chat; returns `dialog_id` to use
+  with `max_send_message` for the first message.
+
 ### Changed
 
 - Several stdio servers can share one profile: connect on the first call, release the profile when idle

@@ -97,6 +97,8 @@ class Settings(BaseSettings):
 
     request_timeout: float = Field(default=30.0, gt=0, le=300)
     connect_timeout: float = Field(default=20.0, gt=0, le=300)
+    # stdio: через сколько секунд простоя отпустить профиль другим процессам; 0 — держать всегда
+    idle_release: float = Field(default=120.0, ge=0, le=86400)
 
     @field_validator("profile")
     @classmethod

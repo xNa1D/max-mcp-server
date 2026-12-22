@@ -62,6 +62,12 @@ class EventBuffer:
             self._cond.notify_all()
         return ev
 
+    async def reset(self) -> None:
+        """Соединения не будет: старые курсоры после этого получат ``gap``."""
+        async with self._cond:
+            self._buf.clear()
+            self._seq += 1
+
     def _collect(
         self, after: int, types: Sequence[str] | None, chat_id: int | None, limit: int
     ) -> tuple[list[EventDTO], int, bool]:

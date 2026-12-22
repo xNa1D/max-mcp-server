@@ -11,6 +11,7 @@ import fcntl
 import json
 import os
 import stat
+import time
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from max_mcp_server.errors import InsecurePermissions, ProfileLocked
 
 SESSION_FILE = "session.json"
 LOCK_FILE = "serve.lock"
+REQUEST_FILE = "serve.wanted"
 DIR_MODE = 0o700
 FILE_MODE = 0o600
 FORMAT_VERSION = 1
@@ -138,6 +140,7 @@ class ProfileLock:
 
     def __init__(self, state_dir: Path) -> None:
         self.path = state_dir / LOCK_FILE
+        self.request_path = state_dir / REQUEST_FILE
         self._fd: int | None = None
 
     def acquire(self) -> None:
@@ -155,6 +158,24 @@ class ProfileLock:
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode())
         self._fd = fd
+        with contextlib.suppress(FileNotFoundError):
+            self.request_path.unlink()  # просьба выполнена
+
+    def request(self) -> None:
+        """Просит держателя профиля уступить его при первом же простое."""
+        flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(self.request_path, flags, FILE_MODE)
+        try:
+            os.utime(fd)
+        finally:
+            os.close(fd)
+
+    def requested(self, *, max_age: float = 5.0) -> bool:
+        """Ждёт ли профиль другой процесс (просьба свежая: ждущий обновляет её постоянно)."""
+        try:
+            return time.time() - self.request_path.lstat().st_mtime <= max_age
+        except FileNotFoundError:
+            return False
 
     def release(self) -> None:
         if self._fd is not None:

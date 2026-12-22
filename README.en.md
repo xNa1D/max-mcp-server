@@ -99,7 +99,10 @@ max-mcp logout --remote   # delete the local session and terminate it on the MAX
 ```
 
 The session lives in `~/.local/state/max-mcp-server/<profile>/session.json` (directory 700, file 600).
-One profile = one connection: a second process for the same profile refuses to start.
+One profile = one connection. Several clients (Claude Code sessions, Codex) may each run their own stdio
+server: it connects on the first call and releases the profile after `MAX_IDLE_RELEASE` idle seconds,
+or after 5 seconds if another process is waiting. While released, events for `max_wait_updates` are not
+collected (the response has `gap: true`). `MAX_SEND_LIMIT` is shared by all processes of a profile.
 
 ## Connecting clients
 
@@ -263,6 +266,7 @@ a human for confirmation before destructive actions.
 | `MAX_DOWNLOAD_MAX_BYTES` / `MAX_UPLOAD_MAX_BYTES` | `52428800` | file size limits |
 | `MAX_INLINE_IMAGE_BYTES` | `1048576` | limit for images returned inline |
 | `MAX_REQUEST_TIMEOUT` / `MAX_CONNECT_TIMEOUT` | `30` / `20` | timeouts, s |
+| `MAX_IDLE_RELEASE` | `120` (stdio), `0` (HTTP) | idle seconds before the profile is released; `0` keeps it forever |
 | `MAX_HTTP_HOST` / `MAX_HTTP_PORT` / `MAX_HTTP_PATH` | `127.0.0.1` / `13430` / `/mcp` | HTTP transport address |
 | `MAX_HTTP_TOKEN` / `MAX_HTTP_TOKEN_FILE` | `<state>/http_token` | bearer token (≥ 16 chars; a file is preferred) |
 | `MAX_HTTP_SECRET_PATH` | `false` | append a random secret segment to the path |

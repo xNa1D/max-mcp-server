@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 from collections import Counter
 from collections.abc import Sequence
@@ -300,6 +301,9 @@ class FakeMaxAdapter:
     @property
     def state(self) -> AdapterState:
         return self._state
+
+    def active(self) -> contextlib.AbstractAsyncContextManager[None]:
+        return contextlib.nullcontext()
 
     def events(self) -> EventBuffer:
         return self._events

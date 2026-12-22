@@ -21,8 +21,10 @@ async def start_adapter_soft(adapter: MaxAdapter) -> None:
         log.warning("MAX adapter not started: %s", exc.public_message)
 
 
-async def run_stdio(server: MCPServer[Any], adapter: MaxAdapter) -> None:
-    await start_adapter_soft(adapter)
+async def run_stdio(server: MCPServer[Any], adapter: MaxAdapter, *, lazy: bool = False) -> None:
+    """``lazy`` — подключиться к MAX при первом вызове, а не при запуске клиента."""
+    if not lazy:
+        await start_adapter_soft(adapter)
     try:
         await server.run_stdio_async()
     finally:

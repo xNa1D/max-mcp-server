@@ -10,13 +10,27 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import fcntl
+import json
+import logging
 import math
+import os
 import re
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 from max_mcp_server.errors import ConfigError, RateLimited
+from max_mcp_server.session.store import (
+    FILE_MODE,
+    check_private_file,
+    ensure_private_dir,
+    write_private_bytes,
+)
+
+log = logging.getLogger("max_mcp_server.ratelimit")
 
 
 class TokenBucket:
@@ -155,3 +169,60 @@ class SendLimiter:
         if not self.limits:
             return "без лимита"
         return ", ".join(f"{c} за {int(w)} с" for c, w in self.limits)
+
+
+class SharedSendLimiter(SendLimiter):
+    """``SendLimiter`` с отметками в файле профиля: лимит общий для всех процессов.
+
+    Процессы передают профиль друг другу, поэтому счётчик в памяти дал бы каждому свой лимит.
+    """
+
+    def __init__(
+        self,
+        limits: tuple[tuple[int, float], ...],
+        state_dir: Path,
+        *,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        super().__init__(limits, clock=clock)
+        self._path = state_dir / "sends.json"
+        self._lock_path = state_dir / "sends.lock"
+        self._mine: list[float] = []
+
+    @contextlib.contextmanager
+    def _synced(self) -> Iterator[None]:
+        ensure_private_dir(self._path.parent)
+        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(self._lock_path, flags, FILE_MODE)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            self._stamps = deque(self._load())
+            yield
+            write_private_bytes(self._path, json.dumps(list(self._stamps)).encode())
+        finally:
+            os.close(fd)
+
+    def _load(self) -> list[float]:
+        if not self._path.exists() and not self._path.is_symlink():
+            return []
+        check_private_file(self._path)
+        try:
+            return sorted(float(t) for t in json.loads(self._path.read_bytes()))
+        except (ValueError, TypeError):
+            log.warning("send limit journal is corrupt, starting over")
+            return []
+
+    def check(self, n: int = 1) -> None:
+        if not self.limits:
+            return
+        with self._synced():
+            super().check(n)
+            self._mine.extend(list(self._stamps)[-n:])
+
+    def release(self, n: int = 1) -> None:
+        if not self.limits:
+            return
+        with self._synced():
+            for _ in range(min(n, len(self._mine))):
+                with contextlib.suppress(ValueError):
+                    self._stamps.remove(self._mine.pop())

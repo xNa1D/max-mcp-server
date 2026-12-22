@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Several stdio servers can share one profile: connect on the first call, release the profile when idle
+  (`MAX_IDLE_RELEASE`, default 120 s) or after 5 s when another process is waiting for it.
+- `MAX_SEND_LIMIT` is counted in the profile directory and shared by all its processes.
+
+### Fixed
+
+- A busy profile is reported as `profile_locked` instead of the misleading `not_logged_in`.
+
 ## [0.1.0] - 2026-11-18
 
 First public release. Not yet verified against a live MAX account — see

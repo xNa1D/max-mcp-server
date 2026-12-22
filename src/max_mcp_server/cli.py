@@ -99,6 +99,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from max_mcp_server.adapter.pymax_adapter import PyMaxAdapter
     from max_mcp_server.server import build_server
 
+    if args.transport == "http" and "idle_release" not in settings.model_fields_set:
+        settings = settings.model_copy(update={"idle_release": 0.0})  # один сервер на всех
     adapter = PyMaxAdapter(settings)
     server, _ = build_server(settings, adapter)
     if args.transport == "http":
@@ -111,7 +113,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     else:
         from max_mcp_server.transport.stdio import run_stdio
 
-        asyncio.run(run_stdio(server, adapter))
+        asyncio.run(run_stdio(server, adapter, lazy=settings.idle_release > 0))
     return EXIT_OK
 
 

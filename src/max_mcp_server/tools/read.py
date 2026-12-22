@@ -791,13 +791,14 @@ class ReadTools:
         after = None
         if cursor:
             after = decode_cursor("events", cursor)["seq"]
-        batch = await self.d.adapter.events().wait(
-            after,
-            timeout=float(timeout_s),
-            types=types or ["message", "edit", "delete"],
-            chat_id=chat_id,
-            limit=limit,
-        )
+        async with self.d.adapter.active():
+            batch = await self.d.adapter.events().wait(
+                after,
+                timeout=float(timeout_s),
+                types=types or ["message", "edit", "delete"],
+                chat_id=chat_id,
+                limit=limit,
+            )
         msgs = [e.message for e in batch.events if e.message is not None]
         s = await self.d.serializer(msgs)
         return {

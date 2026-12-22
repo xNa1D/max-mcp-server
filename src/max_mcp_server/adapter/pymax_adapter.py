@@ -17,7 +17,7 @@ import logging
 import random
 import re
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
@@ -61,6 +61,7 @@ from max_mcp_server.errors import (
     MaxMcpError,
     NotFound,
     NotLoggedIn,
+    ProfileLocked,
     RateLimited,
     SessionExpired,
     UpstreamError,
@@ -77,6 +78,10 @@ T = TypeVar("T")
 BACKOFF_MIN = 1.0
 BACKOFF_MAX = 60.0
 READY_WAIT = 10.0
+IDLE_POLL = 1.0  # как часто проверяем простой и просьбы других процессов
+HANDOFF_IDLE = 5.0  # столько простоя достаточно, чтобы уступить профиль ждущему процессу
+LOCK_WAIT = 15.0  # сколько вызов ждёт, пока другой процесс уступит профиль
+LOCK_POLL = 0.5
 PASSWORD_ATTEMPTS = 3
 
 # ---------------------------------------------------------------------------- ошибки
@@ -541,6 +546,10 @@ class PyMaxAdapter:
         self._fatal: MaxMcpError | None = None
         self._supervisor: asyncio.Task[None] | None = None
         self._stopping = False
+        self._start_lock = asyncio.Lock()  # старт и отключение по простою не пересекаются
+        self._inflight = 0
+        self._last_used = time.monotonic()
+        self._idle_task: asyncio.Task[None] | None = None
         self._kind = settings.client
         self._chat_cache: dict[int, Chat] = {}
         self._names: dict[int, str] = {}
@@ -597,17 +606,58 @@ class PyMaxAdapter:
                 "MAX not ready after %.0fs; continuing to reconnect in background",
                 self.settings.connect_timeout,
             )
+        self._last_used = time.monotonic()
+        if self.settings.idle_release > 0 and self._idle_task is None:
+            self._idle_task = asyncio.create_task(self._idle_watch(), name="max-idle")
 
     async def stop(self) -> None:
         self._stopping = True
+        if self._idle_task is not None:
+            self._idle_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._idle_task
+            self._idle_task = None
+        await self._disconnect()
+        self._state = "stopped"
+
+    async def _disconnect(self) -> None:
+        """Закрывает соединение и отпускает профиль."""
         if self._supervisor is not None:
             self._supervisor.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._supervisor
             self._supervisor = None
         await self._close_client()
+        self._ready.clear()
         self._lock.release()
-        self._state = "stopped"
+
+    async def _idle_watch(self) -> None:
+        """Отпускает профиль после простоя; следующий вызов подключится снова.
+
+        Ждущему процессу (``ProfileLock.request``) уступаем раньше, после ``HANDOFF_IDLE``.
+        """
+        while True:
+            await asyncio.sleep(IDLE_POLL)
+            if not self._may_release():
+                continue
+            async with self._start_lock:
+                if not self._may_release():
+                    continue
+                self._idle_task = None
+                await self._disconnect()
+                self._chat_cache.clear()
+                await self._events.reset()  # пока нет соединения, события теряются
+                if self._fatal is None:
+                    self._state = "idle"
+                log.info("MAX idle: profile released")
+                return
+
+    def _may_release(self) -> bool:
+        if self._inflight:
+            return False
+        idle = time.monotonic() - self._last_used
+        limit = self.settings.idle_release
+        return idle >= limit or (idle >= min(HANDOFF_IDLE, limit) and self._lock.requested())
 
     async def _close_client(self) -> None:
         client, self._client = self._client, None
@@ -704,13 +754,44 @@ class PyMaxAdapter:
 
     # ---------------------------------------------------------------- вызовы
 
+    @contextlib.asynccontextmanager
+    async def active(self) -> AsyncIterator[None]:
+        """Подключается при необходимости и не даёт отпустить профиль, пока идёт работа."""
+        self._inflight += 1
+        try:
+            await self._ensure_started()
+            yield
+        finally:
+            self._inflight -= 1
+            self._last_used = time.monotonic()
+
+    async def _ensure_started(self) -> None:
+        async with self._start_lock:
+            if self._fatal is not None:
+                raise self._fatal
+            if self._stopping:
+                raise NotLoggedIn("Соединение с MAX не запущено: сервер останавливается.")
+            if self._supervisor is not None:
+                return
+            deadline = time.monotonic() + LOCK_WAIT
+            while True:
+                try:
+                    await self.start()
+                    return
+                except ProfileLocked as exc:
+                    if time.monotonic() >= deadline:
+                        raise ProfileLocked(
+                            "MAX сейчас занят другим процессом max-mcp (другая сессия Claude, "
+                            "Codex и т.п.), вход выполнять не нужно. Повторите через минуту; "
+                            "если не поможет, закройте ту сессию."
+                        ) from exc
+                    self._lock.request()
+                await asyncio.sleep(LOCK_POLL)
+
     async def _client_ready(self) -> WebClient | Client:
+        """Готовый клиент. Вызывать только внутри ``active()``."""
         if self._fatal is not None:
             raise self._fatal
-        if self._supervisor is None:
-            raise NotLoggedIn(
-                "Соединение с MAX не запущено (нет сессии или сервер останавливается)."
-            )
         if not self._ready.is_set():
             try:
                 await asyncio.wait_for(self._ready.wait(), timeout=READY_WAIT)
@@ -725,18 +806,19 @@ class PyMaxAdapter:
         return self._client
 
     async def _call(self, fn: Callable[[WebClient | Client], Awaitable[T]]) -> T:
-        client = await self._client_ready()
-        await self._bucket.acquire()
-        try:
-            return await fn(client)
-        except MaxMcpError:
-            raise
-        except Exception as exc:
-            err = translate_error(exc)
-            if isinstance(err, SessionExpired):
-                self._fatal = err
-                self._state = "expired"
-            raise err from exc
+        async with self.active():
+            client = await self._client_ready()
+            await self._bucket.acquire()
+            try:
+                return await fn(client)
+            except MaxMcpError:
+                raise
+            except Exception as exc:
+                err = translate_error(exc)
+                if isinstance(err, SessionExpired):
+                    self._fatal = err
+                    self._state = "expired"
+                raise err from exc
 
     def _me_id(self) -> int | None:
         c = self._client
@@ -746,7 +828,8 @@ class PyMaxAdapter:
             return None
 
     async def me(self) -> UserDTO:
-        client = await self._client_ready()
+        async with self.active():
+            client = await self._client_ready()
         if client.me is None:
             raise UpstreamError("Профиль ещё не получен", retryable=True)
         return map_user(client.me.contact, own=True)
@@ -881,7 +964,8 @@ class PyMaxAdapter:
         return [map_user(u) for u in users if u is not None]
 
     async def contacts(self) -> list[UserDTO]:
-        client = await self._client_ready()
+        async with self.active():
+            client = await self._client_ready()
         return [map_user(u) for u in (client.contacts or []) if u is not None]
 
     async def resolve_link(self, link: str) -> LinkTarget:

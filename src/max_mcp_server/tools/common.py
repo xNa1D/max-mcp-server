@@ -24,7 +24,7 @@ from max_mcp_server.errors import (
     SessionExpired,
 )
 from max_mcp_server.security.policy import Policy
-from max_mcp_server.security.ratelimit import SendLimiter
+from max_mcp_server.security.ratelimit import SendLimiter, SharedSendLimiter, parse_send_limit
 from max_mcp_server.serialization import Serializer
 
 log = logging.getLogger("max_mcp_server.tools")
@@ -171,7 +171,9 @@ class ToolDeps:
 
     def __post_init__(self) -> None:
         if self.send_limiter is None:
-            self.send_limiter = SendLimiter.from_spec(self.settings.send_limit)
+            self.send_limiter = SharedSendLimiter(
+                parse_send_limit(self.settings.send_limit), self.settings.state_path
+            )
 
     @property
     def tz(self) -> tzinfo:

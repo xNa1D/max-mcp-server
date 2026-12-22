@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
@@ -171,6 +172,7 @@ class MaxAdapter(Protocol):
     async def stop(self) -> None: ...
     @property
     def state(self) -> AdapterState: ...
+    def active(self) -> AbstractAsyncContextManager[None]: ...
     async def me(self) -> UserDTO: ...
 
     # чтение
